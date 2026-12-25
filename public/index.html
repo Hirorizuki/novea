@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Novea —Platform Baca Novel</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-header">
+      <div class="brand">Novea<span>.</span></div>
+      <span class="muted" id="modeBadge">Guest</span>
+    </header>
+
+    <main class="content">
+      <!-- TAB: HOME -->
+      <section class="tab-panel active" id="tab-home">
+        <div class="welcome-card">
+          <h2>Halo, selamat membaca</h2>
+          <p class="muted">Temukan cerita favoritmu dengan tampilan yang ringan dan nyaman di mata.</p>
+        </div>
+
+        <div id="resumeSection" style="display: none;">
+          <div class="section-title">Lanjut Baca</div>
+          <div class="resume-list" id="resumeList"></div>
+        </div>
+
+        <div class="section-title">Rekomendasi Pencarian</div>
+        <div class="chips" id="homeChips">
+          <button class="chip" data-q="Romance">Romance</button>
+          <button class="chip" data-q="CEO">CEO</button>
+          <button class="chip" data-q="Fantasy">Fantasy</button>
+          <button class="chip" data-q="Casino">Casino</button>
+          <button class="chip" data-q="Nikah">Nikah</button>
+        </div>
+
+        <div class="section-title">Populer Sekarang</div>
+        <div class="novel-grid" id="homeGrid">
+          <div class="state-box" style="grid-column: 1 / -1;">Memuat rekomendasi...</div>
+        </div>
+      </section>
+
+      <!-- TAB: SEARCH -->
+      <section class="tab-panel" id="tab-search">
+        <form class="search-box" id="searchForm">
+          <input type="search" id="searchInput" placeholder="Cari judul novel..." required />
+          <button type="submit" class="btn btn-primary">Cari</button>
+        </form>
+        <div class="novel-grid" id="searchResults">
+          <div class="state-box" style="grid-column: 1 / -1;">Ketik judul novel untuk mulai mencari.</div>
+        </div>
+      </section>
+
+      <!-- TAB: LIBRARY -->
+      <section class="tab-panel" id="tab-library">
+        <div class="sub-tabs">
+          <button class="sub-tab active" data-lib="bookmarks">Bookmark</button>
+          <button class="sub-tab" data-lib="history">Riwayat</button>
+        </div>
+        <div id="libraryContent"></div>
+      </section>
+
+      <!-- TAB: PROFILE -->
+      <section class="tab-panel" id="tab-profile">
+        <div class="profile-card">
+          <div class="avatar" id="profileAvatar">G</div>
+          <h3 id="profileName">Guest Reader</h3>
+          <p class="muted" id="profileSub">Data disimpan di perangkat ini</p>
+
+          <div class="stats-row">
+            <div class="stat-box">
+              <strong id="statBookmarks">0</strong>
+              <span class="muted">Bookmark</span>
+            </div>
+            <div class="stat-box">
+              <strong id="statHistory">0</strong>
+              <span class="muted">Dibaca</span>
+            </div>
+          </div>
+
+          <button class="btn btn-primary btn-full" id="authBtn">Login dengan Google</button>
+          <p class="muted" id="authNote" style="margin-top: 10px; font-size: 0.78rem;"></p>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-tab="home">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+        <span>Home</span>
+      </button>
+      <button class="nav-item" data-tab="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+        <span>Search</span>
+      </button>
+      <button class="nav-item" data-tab="library">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+        <span>Library</span>
+      </button>
+      <button class="nav-item" data-tab="profile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+        <span>Profile</span>
+      </button>
+    </nav>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/storage.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/home.js"></script>
+</body>
+</html>
