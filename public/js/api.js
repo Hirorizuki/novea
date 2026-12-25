@@ -14,6 +14,7 @@ window.NoveaAPI = (() => {
 
   return {
     getConfig: () => request('/api/config'),
+    getHome: (lang = 'id') => request(`/api/home?lang=${encodeURIComponent(lang)}`),
     search: (q, lang = 'id') => request(`/api/search?q=${encodeURIComponent(q)}&lang=${encodeURIComponent(lang)}`),
     getInfo: (url) => request(`/api/info?url=${encodeURIComponent(url)}`),
     getChapter: (url) => request(`/api/chapter?url=${encodeURIComponent(url)}`),
