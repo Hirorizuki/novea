@@ -1,6 +1,6 @@
 'use strict';
 
-window.API = (() => {
+(() => {
   async function request(url) {
     const res = await fetch(url);
     const data = await res.json().catch(() => ({ ok: false, error: 'Respons server bukan JSON valid' }));
@@ -12,11 +12,14 @@ window.API = (() => {
     return data;
   }
 
-  return {
+  const api = {
     getHome: (lang = 'id') => request(`/api/home?lang=${encodeURIComponent(lang)}`),
     search: (q, lang = 'id') => request(`/api/search?q=${encodeURIComponent(q)}&lang=${encodeURIComponent(lang)}`),
     getInfo: (url) => request(`/api/info?url=${encodeURIComponent(url)}`),
     getChapter: (url) => request(`/api/chapter?url=${encodeURIComponent(url)}`),
     getConfig: () => request('/api/config'),
   };
+
+  window.API = api;
+  window.NoveaAPI = api;
 })();
