@@ -34,9 +34,15 @@
   function parseGenreParts(urlStr) {
     try {
       const u = new URL(urlStr);
+      const hasPage = u.searchParams.has('page');
       const match = u.pathname.match(/\/id\/genre\/(\d+)\/(\d+)\/(\d+)/);
-      if (!match) return null;
-      return { type: match[1], genreId: match[2], sort: match[3], hasPage: u.searchParams.has('page') };
+      if (match) {
+        return { isSpecial: false, type: match[1], genreId: match[2], sort: match[3], hasPage };
+      }
+      if (u.pathname.includes('/id/genre/special/')) {
+        return { isSpecial: true, type: '2', genreId: null, sort: '0', hasPage };
+      }
+      return null;
     } catch {
       return null;
     }
@@ -50,7 +56,7 @@
 
   function buildSortUrl(targetUrl, sortCode) {
     const parts = parseGenreParts(targetUrl);
-    if (parts) {
+    if (parts && !parts.isSpecial && parts.genreId !== null) {
       return `https://noveltoon.mobi/id/genre/${parts.type}/${parts.genreId}/${sortCode}`;
     }
     return `https://noveltoon.mobi/id/genre/2/0/${sortCode}`;
@@ -68,6 +74,7 @@
   function renderGenreFilters(filters, activeUrl) {
     if (!genresEl || !Array.isArray(filters)) return;
     const activeParts = parseGenreParts(activeUrl);
+    const activeClean = activeUrl.split('?')[0];
 
     const genreFilters = filters.filter((f) => {
       if (isInvalidGenreLabel(f.label)) return false;
@@ -87,10 +94,16 @@
 
     genresEl.innerHTML = genreFilters.map((f) => {
       const p = parseGenreParts(f.url);
-      const isActive = activeParts && p && p.genreId === activeParts.genreId;
-      const targetUrl = p && activeParts
-        ? `https://noveltoon.mobi/id/genre/2/${p.genreId}/${activeParts.sort}`
-        : f.url;
+      let isActive = false;
+      let targetUrl = f.url;
+
+      if (p && !p.isSpecial && activeParts && !activeParts.isSpecial) {
+        isActive = p.genreId === activeParts.genreId;
+        targetUrl = `https://noveltoon.mobi/id/genre/2/${p.genreId}/${activeParts.sort}`;
+      } else {
+        isActive = f.url.split('?')[0] === activeClean;
+      }
+
       return `<button type="button" class="genre-chip ${isActive ? 'active' : ''}" data-url="${esc(targetUrl)}">${esc(f.label)}</button>`;
     }).join('');
 
@@ -109,7 +122,7 @@
   function syncSortButtons(activeUrl) {
     if (!sortsEl) return;
     const parts = parseGenreParts(activeUrl);
-    const activeSort = parts ? parts.sort : '0';
+    const activeSort = parts && !parts.isSpecial ? parts.sort : '0';
 
     sortsEl.querySelectorAll('.sort-chip').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.sort === activeSort);
