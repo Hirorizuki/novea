@@ -2,16 +2,20 @@
 
 (function () {
   const DEFAULT_URL = 'https://noveltoon.mobi/id/genre/2/0/0';
+  const SORT_LABELS = new Set(['terpopuler', 'terbaru', 'tamat', 'baru rilis']);
+  const SKIP_TAGS = new Set(['18+', 'cerita sex', 'cerita dewasa']);
+
   const params = new URLSearchParams(window.location.search);
   let currentUrl = params.get('url') || DEFAULT_URL;
   const pageTitle = params.get('title') || 'Katalog Novel';
 
   const headerTitle = document.getElementById('catalogHeaderTitle');
+  const genresEl = document.getElementById('catalogGenres');
+  const sortsEl = document.getElementById('catalogSorts');
   const listEl = document.getElementById('catalogList');
   const paginationEl = document.getElementById('catalogPagination');
   const prevBtn = document.getElementById('prevPageBtn');
   const nextBtn = document.getElementById('nextPageBtn');
-  const sortChips = document.querySelectorAll('#catalogSorts .chip');
 
   if (headerTitle) headerTitle.textContent = pageTitle;
 
@@ -19,30 +23,106 @@
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[c]));
 
+  function parseGenreParts(urlStr) {
+    try {
+      const u = new URL(urlStr);
+      const match = u.pathname.match(/\/id\/genre\/(\d+)\/(\d+)\/(\d+)/);
+      if (!match) return null;
+      return { type: match[1], genreId: match[2], sort: match[3] };
+    } catch {
+      return null;
+    }
+  }
+
   function buildPageUrl(baseUrl, pageNum) {
     const u = new URL(baseUrl);
     u.searchParams.set('page', String(pageNum));
     return u.href;
   }
 
-  function syncActiveSort(url) {
-    const cleanTarget = url.split('?')[0];
-    sortChips.forEach((chip) => {
-      chip.classList.toggle('active', chip.dataset.url === cleanTarget);
+  function buildSortUrl(targetUrl, sortCode) {
+    const parts = parseGenreParts(targetUrl);
+    if (parts) {
+      return `https://noveltoon.mobi/id/genre/${parts.type}/${parts.genreId}/${sortCode}`;
+    }
+    return `https://noveltoon.mobi/id/genre/2/0/${sortCode}`;
+  }
+
+  function renderGenreFilters(filters, activeUrl) {
+    if (!genresEl || !Array.isArray(filters)) return;
+    const activeParts = parseGenreParts(activeUrl);
+
+    const genreFilters = filters.filter((f) => {
+      const lower = String(f.label || '').trim().toLowerCase();
+      if (!lower || SORT_LABELS.has(lower) || SKIP_TAGS.has(lower)) return false;
+      const p = parseGenreParts(f.url);
+      return Boolean(p && p.type === '2');
+    });
+
+    if (!genreFilters.length) return;
+
+    // Pastikan tombol "Semua" selalu ada di paling kiri
+    const hasSemua = genreFilters.some((f) => f.label.toLowerCase() === 'semua');
+    if (!hasSemua) {
+      genreFilters.unshift({
+        label: 'Semua',
+        url: `https://noveltoon.mobi/id/genre/2/0/${activeParts?.sort || '0'}`,
+      });
+    }
+
+    genresEl.innerHTML = genreFilters.map((f) => {
+      const p = parseGenreParts(f.url);
+      const isActive = activeParts && p && p.genreId === activeParts.genreId;
+      const targetUrl = p && activeParts
+        ? `https://noveltoon.mobi/id/genre/2/${p.genreId}/${activeParts.sort}`
+        : f.url;
+      return `<button type="button" class="genre-chip ${isActive ? 'active' : ''}" data-url="${esc(targetUrl)}">${esc(f.label)}</button>`;
+    }).join('');
+
+    genresEl.querySelectorAll('.genre-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        loadCatalog(chip.dataset.url);
+      });
+    });
+
+    // Otomatis geser chip aktif ke area terlihat
+    const activeChip = genresEl.querySelector('.genre-chip.active');
+    if (activeChip) {
+      activeChip.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }
+
+  function syncSortButtons(activeUrl) {
+    if (!sortsEl) return;
+    const parts = parseGenreParts(activeUrl);
+    const activeSort = parts ? parts.sort : '0';
+
+    sortsEl.querySelectorAll('.sort-chip').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.sort === activeSort);
+    });
+  }
+
+  if (sortsEl) {
+    sortsEl.querySelectorAll('.sort-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextUrl = buildSortUrl(currentUrl, btn.dataset.sort);
+        loadCatalog(nextUrl);
+      });
     });
   }
 
   async function loadCatalog(targetUrl) {
     currentUrl = targetUrl;
-    syncActiveSort(targetUrl);
+    syncSortButtons(targetUrl);
 
     if (listEl) listEl.innerHTML = '<div class="state-box">Memuat katalog NovelToon...</div>';
     if (paginationEl) paginationEl.style.display = 'none';
 
     try {
       const data = await window.NoveaAPI.getCatalog(targetUrl);
-      const items = data.items || [];
+      renderGenreFilters(data.filters, targetUrl);
 
+      const items = data.items || [];
       if (!items.length) {
         listEl.innerHTML = '<div class="state-box">Tidak ada novel ditemukan.</div>';
         return;
@@ -84,12 +164,6 @@
       listEl.innerHTML = `<div class="state-box error-text">${esc(err.message)}${err.hint ? `<br><span class="muted">${esc(err.hint)}</span>` : ''}</div>`;
     }
   }
-
-  sortChips.forEach((chip) => {
-    chip.addEventListener('click', () => {
-      loadCatalog(chip.dataset.url);
-    });
-  });
 
   loadCatalog(currentUrl);
 })();
