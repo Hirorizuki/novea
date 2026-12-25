@@ -169,7 +169,89 @@ input {
   width: 100%;
 }
 
-/* Spotlight Banner */
+/* Banner Slider (Pilihan Editor) */
+.banner-slider-wrap {
+  position: relative;
+  margin-bottom: 20px;
+}
+
+.banner-slider {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  border-radius: var(--radius);
+  scrollbar-width: none;
+  gap: 0;
+}
+
+.banner-slider::-webkit-scrollbar {
+  display: none;
+}
+
+.banner-slide {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+  display: block;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface-alt);
+  aspect-ratio: 16 / 9;
+}
+
+.banner-slide img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.banner-dots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.banner-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border);
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  transition: width 0.2s ease, background 0.2s ease;
+}
+
+.banner-dot.active {
+  width: 20px;
+  background: var(--accent);
+}
+
+/* Tombol Novel Lainnya */
+.btn-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 11px 16px;
+  margin: -10px 0 22px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-more:hover {
+  background: var(--surface-alt);
+}
+
+/* Spotlight Banner (Fallback) */
 .spotlight-card {
   position: relative;
   display: flex;
@@ -566,6 +648,95 @@ input {
   font-size: 1.2rem;
 }
 
+/* Detail Novel Page */
+.detail-hero {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  margin-bottom: 16px;
+}
+
+.detail-cover {
+  width: 112px;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: 12px;
+  background: var(--surface-alt);
+  flex-shrink: 0;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+}
+
+.detail-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.detail-meta h1 {
+  font-size: 1.15rem;
+  font-weight: 800;
+  line-height: 1.3;
+  margin-bottom: 6px;
+}
+
+.detail-actions {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.detail-actions .btn {
+  flex: 1;
+}
+
+.desc-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--text);
+  margin-bottom: 20px;
+  white-space: pre-line;
+}
+
+.chapter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chapter-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.chapter-item span:first-child {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chapter-item.locked {
+  opacity: 0.65;
+  background: var(--surface-alt);
+}
+
+.chapter-item.locked .badge {
+  background: #fee2e2;
+  color: var(--danger);
+}
+
 /* Bottom Navigation */
 .bottom-nav {
   position: fixed;
@@ -605,86 +776,3 @@ input {
 .nav-item.active {
   color: var(--accent);
 }
-
-/* ===== BANNER SLIDER (PILIHAN EDITOR) ===== */
-.banner-slider-wrap {
-  position: relative;
-  margin-bottom: 20px;
-}
-
-.banner-slider {
-  display: flex;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  scroll-behavior: smooth;
-  border-radius: var(--radius);
-  scrollbar-width: none;
-  gap: 0;
-}
-
-.banner-slider::-webkit-scrollbar {
-  display: none;
-}
-
-.banner-slide {
-  flex: 0 0 100%;
-  scroll-snap-align: start;
-  display: block;
-  border-radius: var(--radius);
-  overflow: hidden;
-  background: var(--surface-alt);
-  aspect-ratio: 16 / 9;
-}
-
-.banner-slide img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.banner-dots {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.banner-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--border);
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  transition: width 0.2s ease, background 0.2s ease;
-}
-
-.banner-dot.active {
-  width: 20px;
-  background: var(--accent);
-}
-
-/* ===== TOMBOL NOVEL LAINNYA ===== */
-.btn-more {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  padding: 11px 16px;
-  margin: -10px 0 22px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 0.9rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.btn-more:hover {
-  background: var(--surface-alt);
-}
-
