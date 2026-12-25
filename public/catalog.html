@@ -6,6 +6,68 @@
   <title>Katalog Novel — Novea</title>
   <link rel="stylesheet" href="/css/style.css" />
   <style>
+    .catalog-filters {
+      position: sticky;
+      top: var(--header-height);
+      z-index: 15;
+      background: rgba(255, 250, 245, 0.96);
+      backdrop-filter: blur(8px);
+      margin: -16px -16px 14px;
+      padding: 10px 16px 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .filter-row {
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 8px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 4px;
+    }
+    .filter-row::-webkit-scrollbar {
+      display: none;
+    }
+    .filter-row + .filter-row {
+      margin-top: 6px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+    }
+    .genre-chip {
+      flex-shrink: 0;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .genre-chip.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .sort-chip {
+      flex-shrink: 0;
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .sort-chip.active {
+      background: #ffedd5;
+      color: var(--accent);
+    }
     .catalog-list {
       display: flex;
       flex-direction: column;
@@ -80,6 +142,13 @@
     .catalog-pagination .btn {
       flex: 1;
     }
+    .catalog-pagination .btn:disabled {
+      opacity: 0.45;
+      background: var(--surface-alt);
+      color: var(--text-muted);
+      border-color: var(--border);
+      cursor: not-allowed;
+    }
   </style>
 </head>
 <body>
@@ -95,11 +164,16 @@
     </header>
 
     <main class="content">
-      <div class="chips-scroll" id="catalogSorts">
-        <button class="chip active" data-url="https://noveltoon.mobi/id/genre/2/0/0">Terpopuler</button>
-        <button class="chip" data-url="https://noveltoon.mobi/id/genre/2/0/3">Terbaru</button>
-        <button class="chip" data-url="https://noveltoon.mobi/id/genre/2/0/2">Tamat</button>
-        <button class="chip" data-url="https://noveltoon.mobi/id/genre/2/0/1">Baru Rilis</button>
+      <div class="catalog-filters">
+        <div class="filter-row" id="catalogGenres">
+          <button type="button" class="genre-chip active" data-url="https://noveltoon.mobi/id/genre/2/0/0">Semua</button>
+        </div>
+        <div class="filter-row" id="catalogSorts">
+          <button type="button" class="sort-chip active" data-sort="0">Terpopuler</button>
+          <button type="button" class="sort-chip" data-sort="3">Terbaru</button>
+          <button type="button" class="sort-chip" data-sort="2">Tamat</button>
+          <button type="button" class="sort-chip" data-sort="1">Baru Rilis</button>
+        </div>
       </div>
 
       <div id="catalogList" class="catalog-list">
