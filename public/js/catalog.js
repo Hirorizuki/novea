@@ -3,7 +3,15 @@
 (function () {
   const DEFAULT_URL = 'https://noveltoon.mobi/id/genre/2/0/0';
   const SORT_LABELS = new Set(['terpopuler', 'terbaru', 'tamat', 'baru rilis']);
-  const SKIP_TAGS = new Set(['18+', 'cerita sex', 'cerita dewasa']);
+  const SKIP_TAGS = new Set([
+    '18+',
+    'cerita sex',
+    'cerita dewasa',
+    'selanjutnya',
+    'sebelumnya',
+    'next',
+    'prev',
+  ]);
 
   const params = new URLSearchParams(window.location.search);
   let currentUrl = params.get('url') || DEFAULT_URL;
@@ -28,7 +36,7 @@
       const u = new URL(urlStr);
       const match = u.pathname.match(/\/id\/genre\/(\d+)\/(\d+)\/(\d+)/);
       if (!match) return null;
-      return { type: match[1], genreId: match[2], sort: match[3] };
+      return { type: match[1], genreId: match[2], sort: match[3], hasPage: u.searchParams.has('page') };
     } catch {
       return null;
     }
@@ -48,20 +56,27 @@
     return `https://noveltoon.mobi/id/genre/2/0/${sortCode}`;
   }
 
+  function isInvalidGenreLabel(label) {
+    const lower = String(label || '').trim().toLowerCase();
+    if (!lower) return true;
+    if (SORT_LABELS.has(lower) || SKIP_TAGS.has(lower)) return true;
+    if (lower.includes('selanjutnya') || lower.includes('sebelumnya')) return true;
+    if (lower.includes('next') || lower.includes('prev')) return true;
+    return false;
+  }
+
   function renderGenreFilters(filters, activeUrl) {
     if (!genresEl || !Array.isArray(filters)) return;
     const activeParts = parseGenreParts(activeUrl);
 
     const genreFilters = filters.filter((f) => {
-      const lower = String(f.label || '').trim().toLowerCase();
-      if (!lower || SORT_LABELS.has(lower) || SKIP_TAGS.has(lower)) return false;
+      if (isInvalidGenreLabel(f.label)) return false;
       const p = parseGenreParts(f.url);
-      return Boolean(p && p.type === '2');
+      return Boolean(p && p.type === '2' && !p.hasPage);
     });
 
     if (!genreFilters.length) return;
 
-    // Pastikan tombol "Semua" selalu ada di paling kiri
     const hasSemua = genreFilters.some((f) => f.label.toLowerCase() === 'semua');
     if (!hasSemua) {
       genreFilters.unshift({
@@ -85,7 +100,6 @@
       });
     });
 
-    // Otomatis geser chip aktif ke area terlihat
     const activeChip = genresEl.querySelector('.genre-chip.active');
     if (activeChip) {
       activeChip.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
