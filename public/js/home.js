@@ -16,17 +16,6 @@
     return `detail.html?url=${encodeURIComponent(url)}`;
   }
 
-  function getMoreQuery(sectionTitle) {
-    const t = String(sectionTitle || '').toLowerCase();
-    if (t.includes('terpopuler')) return 'Romance';
-    if (t.includes('wajib baca')) return 'CEO';
-    if (t.includes('chat story')) return 'Chat Story';
-    if (t.includes('mungkin kamu sukai')) return 'Nikah';
-    if (t.includes('tamat')) return 'Tamat';
-    if (t.includes('genre')) return 'Action';
-    return sectionTitle.replace(/[^\p{L}\p{N}\s]/gu, '').trim() || 'Romance';
-  }
-
   function novelCardHtml(item, showMeta = false) {
     const meta = showMeta
       ? `<div class="novel-card-meta">${escapeHtml((item.genres || []).slice(0, 2).join(' · '))}</div>`
@@ -121,8 +110,7 @@
 
     container.innerHTML = validSections.map((sec) => {
       const titleHtml = `<h2 class="section-title">${escapeHtml(sec.title)}</h2>`;
-      const moreQ = getMoreQuery(sec.title);
-      const moreBtnHtml = `<button type="button" class="btn-more" data-more-q="${escapeHtml(moreQ)}">Novel Lainnya</button>`;
+      const moreBtnHtml = `<button type="button" class="btn-more" data-title="${escapeHtml(sec.title)}">Novel Lainnya</button>`;
 
       if (sec.layout === 'list') {
         const itemsHtml = sec.items.map((item) => `
@@ -137,7 +125,6 @@
         return `${titleHtml}<div class="novel-desc-list">${itemsHtml}</div>${moreBtnHtml}`;
       }
 
-      // Biar grid 3 kolom rapi (nggak nyisain kartu jomblo di baris terakhir)
       const gridItems = sec.items.length >= 6 && sec.items.length % 3 !== 0
         ? sec.items.slice(0, Math.floor(sec.items.length / 3) * 3)
         : sec.items;
@@ -148,11 +135,12 @@
 
     container.querySelectorAll('.btn-more').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const q = btn.dataset.moreQ || 'Romance';
-        switchTab('search');
-        const searchInput = document.getElementById('searchInput');
-        if (searchInput) searchInput.value = q;
-        runSearch(q);
+        const sectionTitle = btn.dataset.title || 'Katalog Novel';
+        const lower = sectionTitle.toLowerCase();
+        let catalogUrl = 'https://noveltoon.mobi/id/genre/2/0/0';
+        if (lower.includes('tamat')) catalogUrl = 'https://noveltoon.mobi/id/genre/2/0/2';
+        else if (lower.includes('terbaru') || lower.includes('wajib baca')) catalogUrl = 'https://noveltoon.mobi/id/genre/2/0/3';
+        window.location.href = `/catalog.html?url=${encodeURIComponent(catalogUrl)}&title=${encodeURIComponent(sectionTitle)}`;
       });
     });
   }
@@ -231,9 +219,9 @@
   function renderResume() {
     const section = document.getElementById('resumeSection');
     const list = document.getElementById('resumeList');
-    if (!section || !list || !window.Storage?.getHistory) return;
+    if (!section || !list || !window.NoveaStorage?.getHistory) return;
 
-    const history = window.Storage.getHistory() || [];
+    const history = window.NoveaStorage.getHistory() || [];
     if (!history.length) {
       section.style.display = 'none';
       return;
@@ -254,16 +242,16 @@
 
   function renderLibrary(tab = 'bookmarks') {
     const el = document.getElementById('libraryContent');
-    if (!el || !window.Storage) return;
+    if (!el || !window.NoveaStorage) return;
 
     const items = tab === 'bookmarks'
-      ? (window.Storage.getBookmarks?.() || [])
-      : (window.Storage.getHistory?.() || []);
+      ? (window.NoveaStorage.getBookmarks?.() || [])
+      : (window.NoveaStorage.getHistory?.() || []);
 
     const statB = document.getElementById('statBookmarks');
     const statH = document.getElementById('statHistory');
-    if (statB) statB.textContent = String((window.Storage.getBookmarks?.() || []).length);
-    if (statH) statH.textContent = String((window.Storage.getHistory?.() || []).length);
+    if (statB) statB.textContent = String((window.NoveaStorage.getBookmarks?.() || []).length);
+    if (statH) statH.textContent = String((window.NoveaStorage.getHistory?.() || []).length);
 
     if (!items.length) {
       el.innerHTML = `<div class="state-box">${tab === 'bookmarks' ? 'Belum ada bookmark.' : 'Belum ada riwayat baca.'}</div>`;
