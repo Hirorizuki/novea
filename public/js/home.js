@@ -15,7 +15,24 @@
     return `detail.html?url=${encodeURIComponent(url)}`;
   }
 
-  function renderSpotlight(banners, container) {
+  function novelCardHtml(item, showMeta = false) {
+    const meta = showMeta
+      ? `<div class="novel-card-meta">${escapeHtml((item.genres || []).slice(0, 2).join(' · '))}</div>`
+      : '';
+    return `
+      <a class="novel-card" href="${detailUrl(item.url)}">
+        <img class="novel-cover" src="${escapeHtml(item.cover || '')}" alt="${escapeHtml(item.title)}" loading="lazy" />
+        <div class="novel-card-body">
+          <div class="novel-card-title">${escapeHtml(item.title)}</div>
+          ${meta}
+        </div>
+      </a>
+    `;
+  }
+
+  // ===== HOME FEED (LIVE NOVELTOON) =====
+  function renderSpotlight(banners) {
+    const container = document.getElementById('spotlightContainer');
     if (!container || !Array.isArray(banners) || !banners.length) return;
     const item = banners[0];
     container.innerHTML = `
@@ -31,8 +48,10 @@
     `;
   }
 
-  function renderSections(sections, container) {
+  function renderHomeSections(sections) {
+    const container = document.getElementById('homeFeedSections');
     if (!container) return;
+
     const validSections = (sections || []).filter(
       (sec) => sec && Array.isArray(sec.items) && sec.items.length > 0 && !SKIP_SECTIONS.has(sec.title)
     );
@@ -58,80 +77,207 @@
         return `${titleHtml}<div class="novel-desc-list">${itemsHtml}</div>`;
       }
 
-      const itemsHtml = sec.items.map((item) => `
-        <a class="novel-card" href="${detailUrl(item.url)}">
-          <img class="novel-cover" src="${escapeHtml(item.cover || '')}" alt="${escapeHtml(item.title)}" loading="lazy" />
-          <div class="novel-card-body">
-            <div class="novel-card-title">${escapeHtml(item.title)}</div>
-          </div>
-        </a>
-      `).join('');
+      // Biar grid 3 kolom rapi (nggak nyisain 1 kartu jomblo di baris terakhir)
+      const gridItems = sec.items.length >= 6 && sec.items.length % 3 !== 0
+        ? sec.items.slice(0, Math.floor(sec.items.length / 3) * 3)
+        : sec.items;
+
+      const itemsHtml = gridItems.map((item) => novelCardHtml(item, false)).join('');
       return `${titleHtml}<div class="novel-grid-3">${itemsHtml}</div>`;
     }).join('');
   }
 
   async function loadHomeFeed() {
     const feedContainer = document.getElementById('homeFeedSections');
-    const spotlightContainer = document.getElementById('homeSpotlight');
-
     try {
       const data = await window.API.getHome('id');
-      if (spotlightContainer) {
-        renderSpotlight(data.banners, spotlightContainer);
-      }
-      renderSections(data.sections, feedContainer);
+      renderSpotlight(data.banners);
+      renderHomeSections(data.sections);
     } catch (err) {
       if (feedContainer) {
         feedContainer.innerHTML = `<div class="state-box error-text">Gagal memuat beranda: ${escapeHtml(err.message)}</div>`;
       }
-      if (spotlightContainer) {
-        spotlightContainer.innerHTML = '';
-      }
     }
   }
 
-  async function loadGenreSection(genre = 'Romance') {
-    const listEl = document.getElementById('genreResults');
-    const titleEl = document.getElementById('genreSectionTitle');
-    if (titleEl) titleEl.textContent = `Pilihan ${genre}`;
-    if (!listEl) return;
+  // ===== GENRE: CAROUSEL & GRID =====
+  async function loadGenreDiscovery(genre = 'Romance') {
+    const carouselTitle = document.getElementById('carouselTitle');
+    const carouselEl = document.getElementById('homeCarousel');
+    const gridTitle = document.getElementById('gridTitle');
+    const gridEl = document.getElementById('homeGrid');
 
-    listEl.innerHTML = '<div class="state-box">Memuat cerita...</div>';
+    if (carouselTitle) carouselTitle.textContent = `Pilihan ${genre}`;
+    if (gridTitle) gridTitle.textContent = `Populer di ${genre}`;
+    if (carouselEl) carouselEl.innerHTML = '<div class="state-box">Memuat cerita...</div>';
+    if (gridEl) gridEl.innerHTML = '<div class="state-box" style="grid-column: 1 / -1;">Memuat rekomendasi...</div>';
+
     try {
       const data = await window.API.search(genre, 'id');
-      const items = (data.results || []).filter((r) => r.type === 'novel').slice(0, 6);
-      if (!items.length) {
-        listEl.innerHTML = '<div class="state-box">Tidak ada novel ditemukan.</div>';
+      const novels = (data.results || []).filter((r) => r.type === 'novel');
+
+      if (!novels.length) {
+        if (carouselEl) carouselEl.innerHTML = '<div class="state-box">Belum ada cerita.</div>';
+        if (gridEl) gridEl.innerHTML = '<div class="state-box" style="grid-column: 1 / -1;">Belum ada rekomendasi.</div>';
         return;
       }
-      listEl.innerHTML = items.map((item) => `
-        <a class="novel-card" href="${detailUrl(item.url)}">
-          <img class="novel-cover" src="${escapeHtml(item.cover || '')}" alt="${escapeHtml(item.title)}" loading="lazy" />
-          <div class="novel-card-body">
-            <div class="novel-card-title">${escapeHtml(item.title)}</div>
-            <div class="novel-card-meta">${escapeHtml((item.genres || []).slice(0, 2).join(' · '))}</div>
-          </div>
-        </a>
-      `).join('');
+
+      const carouselItems = novels.slice(0, 6);
+      const gridItems = novels.length > 6 ? novels.slice(6, 12) : novels.slice(0, 6);
+
+      if (carouselEl) {
+        carouselEl.innerHTML = carouselItems.map((item) => novelCardHtml(item, false)).join('');
+      }
+      if (gridEl) {
+        gridEl.innerHTML = gridItems.map((item) => novelCardHtml(item, true)).join('');
+      }
     } catch (err) {
-      listEl.innerHTML = `<div class="state-box error-text">Gagal memuat ${escapeHtml(genre)}: ${escapeHtml(err.message)}</div>`;
+      const msg = `<div class="state-box error-text" style="grid-column: 1 / -1;">Gagal memuat ${escapeHtml(genre)}: ${escapeHtml(err.message)}</div>`;
+      if (carouselEl) carouselEl.innerHTML = `<div class="state-box error-text">Gagal memuat cerita.</div>`;
+      if (gridEl) gridEl.innerHTML = msg;
     }
+  }
+
+  // ===== SEARCH TAB =====
+  async function runSearch(query) {
+    const resultsEl = document.getElementById('searchResults');
+    if (!resultsEl || !query.trim()) return;
+    resultsEl.innerHTML = '<div class="state-box" style="grid-column: 1 / -1;">Mencari...</div>';
+
+    try {
+      const data = await window.API.search(query.trim(), 'id');
+      const items = (data.results || []).filter((r) => r.type === 'novel');
+      if (!items.length) {
+        resultsEl.innerHTML = '<div class="state-box" style="grid-column: 1 / -1;">Novel tidak ditemukan.</div>';
+        return;
+      }
+      resultsEl.innerHTML = items.map((item) => novelCardHtml(item, true)).join('');
+    } catch (err) {
+      resultsEl.innerHTML = `<div class="state-box error-text" style="grid-column: 1 / -1;">Error: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  // ===== RESUME & LIBRARY =====
+  function renderResume() {
+    const section = document.getElementById('resumeSection');
+    const list = document.getElementById('resumeList');
+    if (!section || !list || !window.Storage?.getHistory) return;
+
+    const history = window.Storage.getHistory() || [];
+    if (!history.length) {
+      section.style.display = 'none';
+      return;
+    }
+
+    section.style.display = 'block';
+    list.innerHTML = history.slice(0, 2).map((h) => `
+      <a class="resume-item" href="${detailUrl(h.novelUrl || h.url || '')}">
+        <img src="${escapeHtml(h.cover || '')}" alt="${escapeHtml(h.title)}" loading="lazy" />
+        <div class="resume-info">
+          <div class="resume-title">${escapeHtml(h.title)}</div>
+          <div class="resume-sub">${escapeHtml(h.chapterTitle || 'Lanjutkan membaca')}</div>
+        </div>
+        <span class="badge">Baca</span>
+      </a>
+    `).join('');
+  }
+
+  function renderLibrary(tab = 'bookmarks') {
+    const el = document.getElementById('libraryContent');
+    if (!el || !window.Storage) return;
+
+    const items = tab === 'bookmarks'
+      ? (window.Storage.getBookmarks?.() || [])
+      : (window.Storage.getHistory?.() || []);
+
+    const statB = document.getElementById('statBookmarks');
+    const statH = document.getElementById('statHistory');
+    if (statB) statB.textContent = String((window.Storage.getBookmarks?.() || []).length);
+    if (statH) statH.textContent = String((window.Storage.getHistory?.() || []).length);
+
+    if (!items.length) {
+      el.innerHTML = `<div class="state-box">${tab === 'bookmarks' ? 'Belum ada bookmark.' : 'Belum ada riwayat baca.'}</div>`;
+      return;
+    }
+
+    el.innerHTML = `<div class="novel-grid">${items.map((item) => `
+      <a class="novel-card" href="${detailUrl(item.novelUrl || item.url || '')}">
+        <img class="novel-cover" src="${escapeHtml(item.cover || '')}" alt="${escapeHtml(item.title)}" loading="lazy" />
+        <div class="novel-card-body">
+          <div class="novel-card-title">${escapeHtml(item.title)}</div>
+          <div class="novel-card-meta">${escapeHtml(item.chapterTitle || '')}</div>
+        </div>
+      </a>
+    `).join('')}</div>`;
+  }
+
+  // ===== TAB NAVIGATION =====
+  function switchTab(tabName) {
+    document.querySelectorAll('.tab-panel').forEach((p) => {
+      p.classList.toggle('active', p.id === `tab-${tabName}`);
+    });
+    document.querySelectorAll('.bottom-nav .nav-item').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === tabName);
+    });
+    if (tabName === 'library') {
+      const activeSub = document.querySelector('.sub-tab.active')?.dataset.lib || 'bookmarks';
+      renderLibrary(activeSub);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    // Load live data
     loadHomeFeed();
+    loadGenreDiscovery('Romance');
+    renderResume();
+    renderLibrary('bookmarks');
 
-    const genreChips = document.querySelectorAll('#genreChips .chip');
-    genreChips.forEach((chip) => {
+    // Bottom nav
+    document.querySelectorAll('.bottom-nav .nav-item').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // Quick search icon di header
+    document.getElementById('quickSearchBtn')?.addEventListener('click', () => {
+      switchTab('search');
+      document.getElementById('searchInput')?.focus();
+    });
+
+    // Home genre chips
+    const homeChips = document.querySelectorAll('#homeChips .chip');
+    homeChips.forEach((chip) => {
       chip.addEventListener('click', () => {
-        genreChips.forEach((c) => c.classList.remove('active'));
+        homeChips.forEach((c) => c.classList.remove('active'));
         chip.classList.add('active');
-        loadGenreSection(chip.dataset.genre || chip.textContent.trim());
+        loadGenreDiscovery(chip.dataset.q || chip.textContent.trim());
       });
     });
 
-    if (document.getElementById('genreResults')) {
-      loadGenreSection('Romance');
-    }
+    // Search form & chips
+    const searchForm = document.getElementById('searchForm');
+    const searchInput = document.getElementById('searchInput');
+    searchForm?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      runSearch(searchInput?.value || '');
+    });
+
+    document.querySelectorAll('#searchChips .chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const q = chip.dataset.q || chip.textContent.trim();
+        if (searchInput) searchInput.value = q;
+        runSearch(q);
+      });
+    });
+
+    // Library sub-tabs
+    const subTabs = document.querySelectorAll('.sub-tab');
+    subTabs.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        subTabs.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        renderLibrary(btn.dataset.lib);
+      });
+    });
   });
 })();
