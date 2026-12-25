@@ -168,6 +168,118 @@ function parseHome(html) {
   return { banners, sections };
 }
 
+function parseCatalog(html, currentUrl) {
+  const $ = cheerio.load(html);
+  const parsedUrl = new URL(currentUrl);
+  const page = Number(parsedUrl.searchParams.get('page')) || 1;
+
+  const normalizeCatalogItem = (el) => {
+    const item = $(el);
+    const linkEl = item.is('a') ? item : item.find('a').first();
+    const href = linkEl.attr('href') || item.closest('a').attr('href');
+    if (!href) return null;
+
+    let url;
+    try {
+      url = new URL(href, BASE);
+    } catch {
+      return null;
+    }
+
+    if (!url.searchParams.get('content_id') && !/\/detail\/\d+/.test(url.pathname)) {
+      return null;
+    }
+
+    const img = item.find('img').first();
+    const title = clean(
+      item.find('.recommend-comics-title, .content-title, .title, h3, h4').first().text() ||
+      img.attr('alt') ||
+      linkEl.attr('title')
+    );
+    if (!title) return null;
+
+    const genresRaw = clean(item.find('.comics-type, .content-tag, .tags, .desc').first().text());
+    const views = clean(item.find('.hot, .view, .views, .read-count, .hot-num').first().text()) || null;
+    const badge = clean(item.find('.end, .up, .status, .label-item').first().text()) || null;
+
+    return {
+      id: url.searchParams.get('content_id') || url.pathname.match(/\/detail\/(\d+)/)?.[1] || null,
+      title,
+      cover: img.attr('data-src') || img.attr('src') || null,
+      genres: genresRaw ? genresRaw.split(/[|\/]/).map((g) => clean(g)).filter(Boolean) : [],
+      views,
+      badge,
+      url: url.href,
+    };
+  };
+
+  const seen = new Set();
+  const items = [];
+  const candidates = $('.recommend-item, .list-module-item, .genre-item, .content-item, .novel-item, .comics-item').toArray();
+
+  for (const el of candidates) {
+    const parsed = normalizeCatalogItem(el);
+    if (parsed && !seen.has(parsed.url)) {
+      seen.add(parsed.url);
+      items.push(parsed);
+    }
+  }
+
+  const seenFilters = new Set();
+  const filters = [];
+  $('a[href*="/genre/"]').each((_, el) => {
+    const a = $(el);
+    const label = clean(a.text());
+    const href = a.attr('href');
+    if (!label || !href || label.length > 28) return;
+    try {
+      const full = new URL(href, BASE).href;
+      if (seenFilters.has(full)) return;
+      seenFilters.add(full);
+      filters.push({ label, url: full, active: full === currentUrl || a.hasClass('active') });
+    } catch {
+      // skip invalid url
+    }
+  });
+
+  let prevUrl = null;
+  let nextUrl = null;
+  $('a').each((_, el) => {
+    const a = $(el);
+    const text = clean(a.text()).toLowerCase();
+    const href = a.attr('href');
+    if (!href) return;
+    try {
+      if (text.includes('sebelumnya') || text.includes('prev')) {
+        prevUrl = new URL(href, currentUrl).href;
+      } else if (text.includes('selanjutnya') || text.includes('next')) {
+        nextUrl = new URL(href, currentUrl).href;
+      }
+    } catch {
+      // skip
+    }
+  });
+
+  if (!items.length) {
+    throw fail('Daftar katalog tidak ditemukan', 'Cek apakah URL katalog valid atau struktur halaman berubah.');
+  }
+
+  return {
+    url: currentUrl,
+    page,
+    total: items.length,
+    filters,
+    items,
+    pagination: {
+      page,
+      hasPrev: Boolean(prevUrl) || page > 1,
+      hasNext: Boolean(nextUrl) || items.length >= 10,
+      prevUrl,
+      nextUrl,
+    },
+  };
+}
+
 function parseSearch(html) {
   const $ = cheerio.load(html);
   if (!$('.search-content').length) throw fail('Struktur halaman pencarian tidak dikenali', 'Situs berubah atau halaman diblokir.');
@@ -249,6 +361,12 @@ async function getHome({ lang = 'id' } = {}) {
   if (!/^[a-z]{2}$/.test(lang)) throw fail('Kode bahasa tidak valid', 'Hanya "id" yang terverifikasi.');
   const data = parseHome(await getHtml(`${BASE}/${lang}`));
   return { ok: true, ...data };
+}
+
+async function getCatalog(input) {
+  const url = checkUrl(input || `${BASE}/id/genre/2/0/0`);
+  const html = await getHtml(url);
+  return { ok: true, ...parseCatalog(html, url) };
 }
 
 async function search(word, { lang = 'id' } = {}) {
@@ -345,12 +463,13 @@ async function main(argv) {
 
   const tasks = {
     home: () => getHome(opts),
+    catalog: (v) => getCatalog(v),
     search: (v) => search(v, opts),
     info: getInfo,
     chapter: getChapter,
     download: (v) => download(v, opts),
   };
-  if (!Object.hasOwn(tasks, command || '')) throw fail('Perintah: home | search | info | chapter | download', 'Contoh: node noveltoon.js search "Casino"');
+  if (!Object.hasOwn(tasks, command || '')) throw fail('Perintah: home | catalog | search | info | chapter | download', 'Contoh: node noveltoon.js search "Casino"');
   if (command === 'home') {
     const result = await getHome(opts);
     const json = `${JSON.stringify(result, null, 2)}\n`;
@@ -361,9 +480,13 @@ async function main(argv) {
   }
 
   if (opts.batch) inputs.push(...parseInput(await fs.readFile(opts.batch, 'utf8')));
-  if (!inputs.length) throw fail('Input kosong', 'Berikan kata kunci atau URL.');
+  if (!inputs.length && command !== 'catalog') throw fail('Input kosong', 'Berikan kata kunci atau URL.');
 
-  const result = inputs.length === 1 ? await tasks[command](inputs[0]) : await batch(inputs, tasks[command]);
+  const result = command === 'catalog'
+    ? await getCatalog(inputs[0])
+    : inputs.length === 1
+      ? await tasks[command](inputs[0])
+      : await batch(inputs, tasks[command]);
   const json = `${JSON.stringify(result, null, 2)}\n`;
   if (opts.output) await fs.writeFile(opts.output, json);
   process.stdout.write(json);
@@ -379,6 +502,7 @@ if (require.main === module) {
 
 module.exports = {
   getHome,
+  getCatalog,
   search,
   getInfo,
   getChapter,
@@ -386,6 +510,7 @@ module.exports = {
   batch,
   parseInput,
   parseHome,
+  parseCatalog,
   parseSearch,
   parseInfo,
   parseChapter,
