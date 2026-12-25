@@ -16,6 +16,17 @@
     return `detail.html?url=${encodeURIComponent(url)}`;
   }
 
+  function getMoreQuery(sectionTitle) {
+    const t = String(sectionTitle || '').toLowerCase();
+    if (t.includes('terpopuler')) return 'Romance';
+    if (t.includes('wajib baca')) return 'CEO';
+    if (t.includes('chat story')) return 'Chat Story';
+    if (t.includes('mungkin kamu sukai')) return 'Nikah';
+    if (t.includes('tamat')) return 'Tamat';
+    if (t.includes('genre')) return 'Action';
+    return sectionTitle.replace(/[^\p{L}\p{N}\s]/gu, '').trim() || 'Romance';
+  }
+
   function novelCardHtml(item, showMeta = false) {
     const meta = showMeta
       ? `<div class="novel-card-meta">${escapeHtml((item.genres || []).slice(0, 2).join(' · '))}</div>`
@@ -110,6 +121,8 @@
 
     container.innerHTML = validSections.map((sec) => {
       const titleHtml = `<h2 class="section-title">${escapeHtml(sec.title)}</h2>`;
+      const moreQ = getMoreQuery(sec.title);
+      const moreBtnHtml = `<button type="button" class="btn-more" data-more-q="${escapeHtml(moreQ)}">Novel Lainnya</button>`;
 
       if (sec.layout === 'list') {
         const itemsHtml = sec.items.map((item) => `
@@ -121,7 +134,7 @@
             </div>
           </a>
         `).join('');
-        return `${titleHtml}<div class="novel-desc-list">${itemsHtml}</div>`;
+        return `${titleHtml}<div class="novel-desc-list">${itemsHtml}</div>${moreBtnHtml}`;
       }
 
       // Biar grid 3 kolom rapi (nggak nyisain kartu jomblo di baris terakhir)
@@ -130,10 +143,6 @@
         : sec.items;
 
       const itemsHtml = gridItems.map((item) => novelCardHtml(item, false)).join('');
-      const moreBtnHtml = sec.title.toLowerCase().includes('terpopuler')
-        ? `<button type="button" class="btn-more" data-more-q="Romance">Novel Lainnya</button>`
-        : '';
-
       return `${titleHtml}<div class="novel-grid-3">${itemsHtml}</div>${moreBtnHtml}`;
     }).join('');
 
