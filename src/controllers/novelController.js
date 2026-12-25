@@ -2,6 +2,16 @@
 
 const novelService = require('../services/novelService');
 
+async function home(req, res, next) {
+  try {
+    const lang = String(req.query.lang || 'id').trim();
+    const data = await novelService.getHomeFeed(lang);
+    res.json(data);
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function search(req, res, next) {
   try {
     const q = String(req.query.q || '').trim();
@@ -42,4 +52,4 @@ async function chapter(req, res, next) {
   }
 }
 
-module.exports = { search, info, chapter };
+module.exports = { home, search, info, chapter };
