@@ -1,0 +1,95 @@
+'use strict';
+
+(function () {
+  const DEFAULT_URL = 'https://noveltoon.mobi/id/genre/2/0/0';
+  const params = new URLSearchParams(window.location.search);
+  let currentUrl = params.get('url') || DEFAULT_URL;
+  const pageTitle = params.get('title') || 'Katalog Novel';
+
+  const headerTitle = document.getElementById('catalogHeaderTitle');
+  const listEl = document.getElementById('catalogList');
+  const paginationEl = document.getElementById('catalogPagination');
+  const prevBtn = document.getElementById('prevPageBtn');
+  const nextBtn = document.getElementById('nextPageBtn');
+  const sortChips = document.querySelectorAll('#catalogSorts .chip');
+
+  if (headerTitle) headerTitle.textContent = pageTitle;
+
+  const esc = (str) => String(str || '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+
+  function buildPageUrl(baseUrl, pageNum) {
+    const u = new URL(baseUrl);
+    u.searchParams.set('page', String(pageNum));
+    return u.href;
+  }
+
+  function syncActiveSort(url) {
+    const cleanTarget = url.split('?')[0];
+    sortChips.forEach((chip) => {
+      chip.classList.toggle('active', chip.dataset.url === cleanTarget);
+    });
+  }
+
+  async function loadCatalog(targetUrl) {
+    currentUrl = targetUrl;
+    syncActiveSort(targetUrl);
+
+    if (listEl) listEl.innerHTML = '<div class="state-box">Memuat katalog NovelToon...</div>';
+    if (paginationEl) paginationEl.style.display = 'none';
+
+    try {
+      const data = await window.NoveaAPI.getCatalog(targetUrl);
+      const items = data.items || [];
+
+      if (!items.length) {
+        listEl.innerHTML = '<div class="state-box">Tidak ada novel ditemukan.</div>';
+        return;
+      }
+
+      listEl.innerHTML = items.map((item) => `
+        <a class="catalog-item" href="/detail.html?url=${encodeURIComponent(item.url)}">
+          <div class="catalog-cover-wrap">
+            <img src="${esc(item.cover || '')}" alt="${esc(item.title)}" loading="lazy" />
+            ${item.badge ? `<span class="catalog-badge">${esc(item.badge)}</span>` : ''}
+          </div>
+          <div class="catalog-info">
+            <div class="catalog-title">${esc(item.title)}</div>
+            <div class="catalog-genres">${esc((item.genres || []).join(' | '))}</div>
+            ${item.views ? `<div class="catalog-views">🔥 ${esc(item.views)}</div>` : ''}
+          </div>
+        </a>
+      `).join('');
+
+      const p = data.pagination || { page: 1, hasPrev: false, hasNext: false };
+      if (paginationEl) {
+        paginationEl.style.display = 'flex';
+        prevBtn.disabled = !p.hasPrev;
+        nextBtn.disabled = !p.hasNext;
+
+        prevBtn.onclick = () => {
+          const prevTarget = p.prevUrl || buildPageUrl(currentUrl, Math.max(1, p.page - 1));
+          loadCatalog(prevTarget);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        nextBtn.onclick = () => {
+          const nextTarget = p.nextUrl || buildPageUrl(currentUrl, p.page + 1);
+          loadCatalog(nextTarget);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+      }
+    } catch (err) {
+      listEl.innerHTML = `<div class="state-box error-text">${esc(err.message)}${err.hint ? `<br><span class="muted">${esc(err.hint)}</span>` : ''}</div>`;
+    }
+  }
+
+  sortChips.forEach((chip) => {
+    chip.addEventListener('click', () => {
+      loadCatalog(chip.dataset.url);
+    });
+  });
+
+  loadCatalog(currentUrl);
+})();
