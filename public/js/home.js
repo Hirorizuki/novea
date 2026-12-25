@@ -1,194 +1,137 @@
 'use strict';
 
-(async () => {
-  const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  }[c]));
+(function () {
+  const SKIP_SECTIONS = new Set(['Audio', 'Telusuri novel di internet', 'Cerpen']);
 
-  function renderNovelCards(container, items) {
-    if (!items || !items.length) {
-      container.innerHTML = '<div class="state-box" style="grid-column: 1 / -1;">Novel tidak ditemukan.</div>';
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function detailUrl(url) {
+    return `detail.html?url=${encodeURIComponent(url)}`;
+  }
+
+  function renderSpotlight(banners, container) {
+    if (!container || !Array.isArray(banners) || !banners.length) return;
+    const item = banners[0];
+    container.innerHTML = `
+      <a class="spotlight-card" href="${detailUrl(item.url)}">
+        <img class="spotlight-cover" src="${escapeHtml(item.cover || '')}" alt="${escapeHtml(item.title)}" loading="lazy" />
+        <div class="spotlight-info">
+          <span class="spotlight-badge">Pilihan Editor</span>
+          <div class="spotlight-title">${escapeHtml(item.title)}</div>
+          <div class="spotlight-meta">Rekomendasi teratas minggu ini</div>
+          <span class="spotlight-btn">Baca Sekarang</span>
+        </div>
+      </a>
+    `;
+  }
+
+  function renderSections(sections, container) {
+    if (!container) return;
+    const validSections = (sections || []).filter(
+      (sec) => sec && Array.isArray(sec.items) && sec.items.length > 0 && !SKIP_SECTIONS.has(sec.title)
+    );
+
+    if (!validSections.length) {
+      container.innerHTML = '<div class="state-box">Belum ada daftar novel yang bisa ditampilkan.</div>';
       return;
     }
-    container.innerHTML = items.map((item) => {
-      const genres = (item.genres || []).slice(0, 2).join(' · ') || item.type || 'Novel';
-      const detailUrl = `/detail.html?url=${encodeURIComponent(item.url)}`;
-      return `
-        <a class="novel-card" href="${detailUrl}">
-          <img class="novel-cover" src="${esc(item.cover || '')}" alt="${esc(item.title)}" loading="lazy" />
+
+    container.innerHTML = validSections.map((sec) => {
+      const titleHtml = `<h2 class="section-title">${escapeHtml(sec.title)}</h2>`;
+
+      if (sec.layout === 'list') {
+        const itemsHtml = sec.items.map((item) => `
+          <a class="novel-desc-item" href="${detailUrl(item.url)}">
+            <img src="${escapeHtml(item.cover || '')}" alt="${escapeHtml(item.title)}" loading="lazy" />
+            <div class="novel-desc-body">
+              <div class="novel-desc-title">${escapeHtml(item.title)}</div>
+              <div class="novel-desc-text">${escapeHtml(item.description || '')}</div>
+            </div>
+          </a>
+        `).join('');
+        return `${titleHtml}<div class="novel-desc-list">${itemsHtml}</div>`;
+      }
+
+      const itemsHtml = sec.items.map((item) => `
+        <a class="novel-card" href="${detailUrl(item.url)}">
+          <img class="novel-cover" src="${escapeHtml(item.cover || '')}" alt="${escapeHtml(item.title)}" loading="lazy" />
           <div class="novel-card-body">
-            <div class="novel-card-title">${esc(item.title)}</div>
-            <div class="novel-card-meta">${esc(genres)}</div>
+            <div class="novel-card-title">${escapeHtml(item.title)}</div>
           </div>
         </a>
-      `;
+      `).join('');
+      return `${titleHtml}<div class="novel-grid-3">${itemsHtml}</div>`;
     }).join('');
   }
 
-  function switchTab(tabName) {
-    document.querySelectorAll('.tab-panel').forEach((el) => el.classList.remove('active'));
-    document.querySelectorAll('.nav-item').forEach((el) => el.classList.remove('active'));
-    document.getElementById(`tab-${tabName}`)?.classList.add('active');
-    document.querySelector(`.nav-item[data-tab="${tabName}"]`)?.classList.add('active');
-    if (tabName === 'library') renderLibrary(currentLibTab);
-    if (tabName === 'profile') updateProfileStats();
-  }
+  async function loadHomeFeed() {
+    const feedContainer = document.getElementById('homeFeedSections');
+    const spotlightContainer = document.getElementById('homeSpotlight');
 
-  // Bottom nav
-  document.querySelectorAll('.nav-item').forEach((btn) => {
-    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-  });
-
-  // Resume reading
-  function renderResume() {
-    const history = window.NoveaStorage.getHistory();
-    const section = document.getElementById('resumeSection');
-    const list = document.getElementById('resumeList');
-    if (!history.length) {
-      section.style.display = 'none';
-      return;
-    }
-    section.style.display = 'block';
-    list.innerHTML = history.slice(0, 3).map((item) => {
-      const readUrl = `/reader.html?url=${encodeURIComponent(item.chapterUrl)}&novelUrl=${encodeURIComponent(item.novelUrl)}&title=${encodeURIComponent(item.novelTitle || '')}&cover=${encodeURIComponent(item.cover || '')}`;
-      return `
-        <a class="resume-item" href="${readUrl}">
-          <img src="${esc(item.cover || '')}" alt="${esc(item.novelTitle)}" loading="lazy" />
-          <div class="resume-info">
-            <div class="resume-title">${esc(item.novelTitle)}</div>
-            <div class="resume-sub">${esc(item.chapterTitle || 'Lanjut membaca')}</div>
-          </div>
-          <span class="badge">Baca</span>
-        </a>
-      `;
-    }).join('');
-  }
-
-  // Search
-  const searchForm = document.getElementById('searchForm');
-  const searchInput = document.getElementById('searchInput');
-  const searchResults = document.getElementById('searchResults');
-
-  async function doSearch(query) {
-    searchResults.innerHTML = '<div class="state-box" style="grid-column: 1 / -1;">Mencari novel...</div>';
     try {
-      const data = await window.NoveaAPI.search(query);
-      renderNovelCards(searchResults, data.results.filter((r) => r.type === 'novel'));
+      const data = await window.API.getHome('id');
+      if (spotlightContainer) {
+        renderSpotlight(data.banners, spotlightContainer);
+      }
+      renderSections(data.sections, feedContainer);
     } catch (err) {
-      searchResults.innerHTML = `<div class="state-box error-text" style="grid-column: 1 / -1;">${esc(err.message)}</div>`;
+      if (feedContainer) {
+        feedContainer.innerHTML = `<div class="state-box error-text">Gagal memuat beranda: ${escapeHtml(err.message)}</div>`;
+      }
+      if (spotlightContainer) {
+        spotlightContainer.innerHTML = '';
+      }
     }
   }
 
-  searchForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const q = searchInput.value.trim();
-    if (q) doSearch(q);
-  });
+  async function loadGenreSection(genre = 'Romance') {
+    const listEl = document.getElementById('genreResults');
+    const titleEl = document.getElementById('genreSectionTitle');
+    if (titleEl) titleEl.textContent = `Pilihan ${genre}`;
+    if (!listEl) return;
 
-  // Home chips
-  document.querySelectorAll('#homeChips .chip').forEach((chip) => {
-    chip.addEventListener('click', () => {
-      const q = chip.dataset.q;
-      searchInput.value = q;
-      switchTab('search');
-      doSearch(q);
-    });
-  });
-
-  // Library
-  let currentLibTab = 'bookmarks';
-  const libraryContent = document.getElementById('libraryContent');
-
-  function renderLibrary(type) {
-    currentLibTab = type;
-    document.querySelectorAll('.sub-tab').forEach((b) => b.classList.toggle('active', b.dataset.lib === type));
-    if (type === 'bookmarks') {
-      const items = window.NoveaStorage.getBookmarks();
+    listEl.innerHTML = '<div class="state-box">Memuat cerita...</div>';
+    try {
+      const data = await window.API.search(genre, 'id');
+      const items = (data.results || []).filter((r) => r.type === 'novel').slice(0, 6);
       if (!items.length) {
-        libraryContent.innerHTML = '<div class="state-box">Belum ada bookmark. Buka detail novel lalu tekan simpan.</div>';
+        listEl.innerHTML = '<div class="state-box">Tidak ada novel ditemukan.</div>';
         return;
       }
-      libraryContent.innerHTML = `<div class="novel-grid">${items.map((item) => `
-        <a class="novel-card" href="/detail.html?url=${encodeURIComponent(item.url)}">
-          <img class="novel-cover" src="${esc(item.cover || '')}" alt="${esc(item.title)}" loading="lazy" />
+      listEl.innerHTML = items.map((item) => `
+        <a class="novel-card" href="${detailUrl(item.url)}">
+          <img class="novel-cover" src="${escapeHtml(item.cover || '')}" alt="${escapeHtml(item.title)}" loading="lazy" />
           <div class="novel-card-body">
-            <div class="novel-card-title">${esc(item.title)}</div>
-            <div class="novel-card-meta">${esc(item.author || 'Novel')}</div>
+            <div class="novel-card-title">${escapeHtml(item.title)}</div>
+            <div class="novel-card-meta">${escapeHtml((item.genres || []).slice(0, 2).join(' · '))}</div>
           </div>
         </a>
-      `).join('')}</div>`;
-    } else {
-      const items = window.NoveaStorage.getHistory();
-      if (!items.length) {
-        libraryContent.innerHTML = '<div class="state-box">Belum ada riwayat baca.</div>';
-        return;
-      }
-      libraryContent.innerHTML = `<div class="resume-list">${items.map((item) => `
-        <a class="resume-item" href="/reader.html?url=${encodeURIComponent(item.chapterUrl)}&novelUrl=${encodeURIComponent(item.novelUrl)}&title=${encodeURIComponent(item.novelTitle || '')}&cover=${encodeURIComponent(item.cover || '')}">
-          <img src="${esc(item.cover || '')}" alt="${esc(item.novelTitle)}" loading="lazy" />
-          <div class="resume-info">
-            <div class="resume-title">${esc(item.novelTitle)}</div>
-            <div class="resume-sub">${esc(item.chapterTitle || 'Chapter terakhir')}</div>
-          </div>
-          <span class="badge">Lanjut</span>
-        </a>
-      `).join('')}</div>`;
+      `).join('');
+    } catch (err) {
+      listEl.innerHTML = `<div class="state-box error-text">Gagal memuat ${escapeHtml(genre)}: ${escapeHtml(err.message)}</div>`;
     }
   }
 
-  document.querySelectorAll('.sub-tab').forEach((btn) => {
-    btn.addEventListener('click', () => renderLibrary(btn.dataset.lib));
+  document.addEventListener('DOMContentLoaded', () => {
+    loadHomeFeed();
+
+    const genreChips = document.querySelectorAll('#genreChips .chip');
+    genreChips.forEach((chip) => {
+      chip.addEventListener('click', () => {
+        genreChips.forEach((c) => c.classList.remove('active'));
+        chip.classList.add('active');
+        loadGenreSection(chip.dataset.genre || chip.textContent.trim());
+      });
+    });
+
+    if (document.getElementById('genreResults')) {
+      loadGenreSection('Romance');
+    }
   });
-
-  // Profile & Auth
-  function updateProfileStats() {
-    document.getElementById('statBookmarks').textContent = window.NoveaStorage.getBookmarks().length;
-    document.getElementById('statHistory').textContent = window.NoveaStorage.getHistory().length;
-  }
-
-  const authBtn = document.getElementById('authBtn');
-  const authNote = document.getElementById('authNote');
-  const authState = await window.NoveaAuth.init();
-
-  if (authState.user) {
-    const name = authState.user.user_metadata?.full_name || authState.user.email || 'Reader';
-    const avatarUrl = authState.user.user_metadata?.avatar_url;
-    document.getElementById('modeBadge').textContent = 'Google';
-    document.getElementById('profileName').textContent = name;
-    document.getElementById('profileSub').textContent = authState.user.email || 'Akun terhubung';
-    if (avatarUrl) {
-      document.getElementById('profileAvatar').innerHTML = `<img src="${esc(avatarUrl)}" alt="${esc(name)}" />`;
-    } else {
-      document.getElementById('profileAvatar').textContent = name[0].toUpperCase();
-    }
-    authBtn.textContent = 'Keluar';
-    authBtn.classList.remove('btn-primary');
-    authBtn.classList.add('btn-outline');
-    authBtn.onclick = async () => {
-      await window.NoveaAuth.signOut();
-      window.location.reload();
-    };
-  } else if (!authState.configured) {
-    authBtn.disabled = true;
-    authBtn.style.opacity = '0.6';
-    authNote.textContent = 'Isi SUPABASE_URL & SUPABASE_ANON_KEY di Vercel untuk mengaktifkan Login Google.';
-  } else {
-    authBtn.onclick = async () => {
-      try {
-        await window.NoveaAuth.signInWithGoogle();
-      } catch (err) {
-        authNote.textContent = err.message;
-      }
-    };
-  }
-
-  // Initial load
-  renderResume();
-  updateProfileStats();
-  try {
-    const homeData = await window.NoveaAPI.search('Romance');
-    renderNovelCards(document.getElementById('homeGrid'), homeData.results.filter((r) => r.type === 'novel').slice(0, 8));
-  } catch (err) {
-    document.getElementById('homeGrid').innerHTML = `<div class="state-box error-text" style="grid-column: 1 / -1;">${esc(err.message)}</div>`;
-  }
 })();
