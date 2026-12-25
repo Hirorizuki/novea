@@ -2,6 +2,7 @@
 
 (function () {
   const SKIP_SECTIONS = new Set(['Audio', 'Telusuri novel di internet', 'Cerpen']);
+  let bannerTimer = null;
 
   function escapeHtml(str) {
     return String(str || '')
@@ -30,24 +31,70 @@
     `;
   }
 
-  // ===== HOME FEED (LIVE NOVELTOON) =====
+  // ===== BANNER SLIDER (LIVE NOVELTOON) =====
   function renderSpotlight(banners) {
     const container = document.getElementById('spotlightContainer');
     if (!container || !Array.isArray(banners) || !banners.length) return;
-    const item = banners[0];
-    container.innerHTML = `
-      <a class="spotlight-card" href="${detailUrl(item.url)}">
-        <img class="spotlight-cover" src="${escapeHtml(item.cover || '')}" alt="${escapeHtml(item.title)}" loading="lazy" />
-        <div class="spotlight-info">
-          <span class="spotlight-badge">Pilihan Editor</span>
-          <div class="spotlight-title">${escapeHtml(item.title)}</div>
-          <div class="spotlight-meta">Rekomendasi teratas minggu ini</div>
-          <span class="spotlight-btn">Baca Sekarang</span>
-        </div>
+
+    const slidesHtml = banners.map((item) => `
+      <a class="banner-slide" href="${detailUrl(item.url)}">
+        <img src="${escapeHtml(item.cover || '')}" alt="${escapeHtml(item.title || 'Rekomendasi')}" loading="lazy" />
       </a>
+    `).join('');
+
+    const dotsHtml = banners.length > 1
+      ? `<div class="banner-dots" id="bannerDots">
+          ${banners.map((_, i) => `<button type="button" class="banner-dot ${i === 0 ? 'active' : ''}" data-idx="${i}" aria-label="Slide ${i + 1}"></button>`).join('')}
+        </div>`
+      : '';
+
+    container.innerHTML = `
+      <div class="banner-slider-wrap">
+        <div class="banner-slider" id="bannerSlider">${slidesHtml}</div>
+        ${dotsHtml}
+      </div>
     `;
+
+    const slider = document.getElementById('bannerSlider');
+    const dots = Array.from(document.querySelectorAll('#bannerDots .banner-dot'));
+    if (!slider || banners.length <= 1) return;
+
+    let currentIdx = 0;
+
+    function updateDots(idx) {
+      currentIdx = idx;
+      dots.forEach((d, i) => d.classList.toggle('active', i === idx));
+    }
+
+    function goToSlide(idx) {
+      const target = (idx + banners.length) % banners.length;
+      slider.scrollTo({ left: target * slider.clientWidth, behavior: 'smooth' });
+      updateDots(target);
+    }
+
+    dots.forEach((dot) => {
+      dot.addEventListener('click', () => {
+        goToSlide(Number(dot.dataset.idx) || 0);
+      });
+    });
+
+    let scrollTick;
+    slider.addEventListener('scroll', () => {
+      clearTimeout(scrollTick);
+      scrollTick = setTimeout(() => {
+        const idx = Math.round(slider.scrollLeft / slider.clientWidth);
+        updateDots(Math.max(0, Math.min(idx, banners.length - 1)));
+      }, 60);
+    }, { passive: true });
+
+    if (bannerTimer) clearInterval(bannerTimer);
+    bannerTimer = setInterval(() => {
+      if (!document.getElementById('tab-home')?.classList.contains('active')) return;
+      goToSlide(currentIdx + 1);
+    }, 4500);
   }
 
+  // ===== HOME FEED SECTIONS =====
   function renderHomeSections(sections) {
     const container = document.getElementById('homeFeedSections');
     if (!container) return;
@@ -77,14 +124,28 @@
         return `${titleHtml}<div class="novel-desc-list">${itemsHtml}</div>`;
       }
 
-      // Biar grid 3 kolom rapi (nggak nyisain 1 kartu jomblo di baris terakhir)
+      // Biar grid 3 kolom rapi (nggak nyisain kartu jomblo di baris terakhir)
       const gridItems = sec.items.length >= 6 && sec.items.length % 3 !== 0
         ? sec.items.slice(0, Math.floor(sec.items.length / 3) * 3)
         : sec.items;
 
       const itemsHtml = gridItems.map((item) => novelCardHtml(item, false)).join('');
-      return `${titleHtml}<div class="novel-grid-3">${itemsHtml}</div>`;
+      const moreBtnHtml = sec.title.toLowerCase().includes('terpopuler')
+        ? `<button type="button" class="btn-more" data-more-q="Romance">Novel Lainnya</button>`
+        : '';
+
+      return `${titleHtml}<div class="novel-grid-3">${itemsHtml}</div>${moreBtnHtml}`;
     }).join('');
+
+    container.querySelectorAll('.btn-more').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const q = btn.dataset.moreQ || 'Romance';
+        switchTab('search');
+        const searchInput = document.getElementById('searchInput');
+        if (searchInput) searchInput.value = q;
+        runSearch(q);
+      });
+    });
   }
 
   async function loadHomeFeed() {
@@ -227,24 +288,20 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    // Load live data
     loadHomeFeed();
     loadGenreDiscovery('Romance');
     renderResume();
     renderLibrary('bookmarks');
 
-    // Bottom nav
     document.querySelectorAll('.bottom-nav .nav-item').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
-    // Quick search icon di header
     document.getElementById('quickSearchBtn')?.addEventListener('click', () => {
       switchTab('search');
       document.getElementById('searchInput')?.focus();
     });
 
-    // Home genre chips
     const homeChips = document.querySelectorAll('#homeChips .chip');
     homeChips.forEach((chip) => {
       chip.addEventListener('click', () => {
@@ -254,7 +311,6 @@
       });
     });
 
-    // Search form & chips
     const searchForm = document.getElementById('searchForm');
     const searchInput = document.getElementById('searchInput');
     searchForm?.addEventListener('submit', (e) => {
@@ -270,7 +326,6 @@
       });
     });
 
-    // Library sub-tabs
     const subTabs = document.querySelectorAll('.sub-tab');
     subTabs.forEach((btn) => {
       btn.addEventListener('click', () => {
