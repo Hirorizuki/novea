@@ -11,11 +11,13 @@
     'sebelumnya',
     'next',
     'prev',
+    'indonesia',
   ]);
 
   const params = new URLSearchParams(window.location.search);
   let currentUrl = params.get('url') || DEFAULT_URL;
-  let activeGenreLabel = '';
+  let activeGenreLabel = 'semua';
+  let filtersRendered = false;
   const pageTitle = params.get('title') || 'Katalog Novel';
 
   const headerTitle = document.getElementById('catalogHeaderTitle');
@@ -81,71 +83,98 @@
     return false;
   }
 
-  function renderGenreFilters(filters, activeUrl) {
-    if (!genresEl || !Array.isArray(filters)) return;
+  function syncActiveChipOnly() {
+    if (!genresEl) return;
+    const activePath = normalizePath(currentUrl);
+    let matched = false;
 
-    const activeParts = parseGenreParts(activeUrl);
-    const activePath = normalizePath(activeUrl);
+    genresEl.querySelectorAll('.genre-chip').forEach((chip) => {
+      const chipLabel = (chip.dataset.label || chip.textContent || '').trim().toLowerCase();
+      const chipPath = normalizePath(chip.dataset.url);
 
-    const genreFilters = filters.filter((f) => {
-      if (isInvalidGenreLabel(f.label)) return false;
-      const p = parseGenreParts(f.url);
-      return Boolean(p && p.type === '2' && !p.hasPage);
+      let isMatch = false;
+      if (!matched) {
+        if (activeGenreLabel) {
+          isMatch = chipLabel === activeGenreLabel;
+        } else {
+          isMatch = chipPath === activePath;
+        }
+      }
+
+      if (isMatch) matched = true;
+      chip.classList.toggle('active', isMatch);
     });
+  }
 
-    // Kalau halaman tujuan (mis. Novel Pendek) tidak mengembalikan daftar filter, jangan timpa UI yang sudah ada
-    if (!genreFilters.length) {
-      genresEl.querySelectorAll('.genre-chip').forEach((chip) => {
-        const chipPath = normalizePath(chip.dataset.url);
-        const chipLabel = chip.textContent.trim().toLowerCase();
-        const isMatch = chipPath === activePath || (activeGenreLabel && chipLabel === activeGenreLabel);
-        chip.classList.toggle('active', Boolean(isMatch));
-      });
+  function renderGenreFilters(filters, activeUrl) {
+    if (!genresEl) return;
+
+    // Jika filter sudah pernah dirender sekali, cukup sync state active-nya saja
+    // supaya posisi scroll & DOM tombol tidak pernah loncat ulang.
+    if (filtersRendered) {
+      syncActiveChipOnly();
       return;
     }
 
-    const hasSemua = genreFilters.some((f) => f.label.toLowerCase() === 'semua');
-    if (!hasSemua) {
-      genreFilters.unshift({
-        label: 'Semua',
-        url: `https://noveltoon.mobi/id/genre/2/0/${activeParts?.sort || '0'}`,
+    if (!Array.isArray(filters)) return;
+
+    const activeParts = parseGenreParts(activeUrl);
+    const seenLabels = new Set();
+    const genreFilters = [];
+
+    for (const f of filters) {
+      if (isInvalidGenreLabel(f.label)) continue;
+      const p = parseGenreParts(f.url);
+      if (!p || p.type !== '2' || p.hasPage) continue;
+
+      const labelLower = String(f.label || '').trim().toLowerCase();
+      if (seenLabels.has(labelLower)) continue;
+      seenLabels.add(labelLower);
+
+      genreFilters.push({
+        label: f.label.trim(),
+        labelLower,
+        url: f.url,
+        parts: p,
       });
     }
 
-    const savedScrollLeft = genresEl.scrollLeft;
+    if (!genreFilters.length) return;
+
+    if (!seenLabels.has('semua')) {
+      genreFilters.unshift({
+        label: 'Semua',
+        labelLower: 'semua',
+        url: `https://noveltoon.mobi/id/genre/2/0/${activeParts?.sort || '0'}`,
+        parts: { isSpecial: false, type: '2', genreId: '0', sort: activeParts?.sort || '0', hasPage: false },
+      });
+    }
 
     genresEl.innerHTML = genreFilters.map((f) => {
-      const p = parseGenreParts(f.url);
-      const labelLower = String(f.label || '').trim().toLowerCase();
-      let isActive = false;
-      let targetUrl = f.url;
-
-      if (p && !p.isSpecial && activeParts && !activeParts.isSpecial) {
-        isActive = p.genreId === activeParts.genreId;
-        targetUrl = `https://noveltoon.mobi/id/genre/2/${p.genreId}/${activeParts.sort}`;
-      } else {
-        isActive = normalizePath(f.url) === activePath || (activeGenreLabel && labelLower === activeGenreLabel);
-      }
-
-      return `<button type="button" class="genre-chip ${isActive ? 'active' : ''}" data-url="${esc(targetUrl)}" data-label="${esc(labelLower)}">${esc(f.label)}</button>`;
+      const targetUrl = f.parts && !f.parts.isSpecial && activeParts && !activeParts.isSpecial
+        ? `https://noveltoon.mobi/id/genre/2/${f.parts.genreId}/${activeParts.sort}`
+        : f.url;
+      return `<button type="button" class="genre-chip" data-url="${esc(targetUrl)}" data-label="${esc(f.labelLower)}">${esc(f.label)}</button>`;
     }).join('');
-
-    // Pertahankan posisi scroll agar tidak loncat ke pojok kiri
-    genresEl.scrollLeft = savedScrollLeft;
 
     genresEl.querySelectorAll('.genre-chip').forEach((chip) => {
       chip.addEventListener('click', () => {
         activeGenreLabel = chip.dataset.label || '';
-        genresEl.querySelectorAll('.genre-chip').forEach((c) => c.classList.remove('active'));
-        chip.classList.add('active');
-        loadCatalog(chip.dataset.url);
+        const parts = parseGenreParts(currentUrl);
+        const chipParts = parseGenreParts(chip.dataset.url);
+
+        // Pertahankan sort aktif kalau genre yang diklik punya pola /id/genre/2/<id>/<sort>
+        const nextUrl = chipParts && !chipParts.isSpecial && parts && !parts.isSpecial
+          ? `https://noveltoon.mobi/id/genre/2/${chipParts.genreId}/${parts.sort}`
+          : chip.dataset.url;
+
+        syncActiveChipOnly();
+        loadCatalog(nextUrl);
       });
     });
 
-    const activeChip = genresEl.querySelector('.genre-chip.active');
-    if (activeChip) {
-      activeChip.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-    }
+    filtersRendered = true;
+    syncActiveChipOnly();
   }
 
   function syncSortButtons(activeUrl) {
